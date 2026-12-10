@@ -5,6 +5,8 @@ after a refactor nobody asked for. It is deterministic on purpose, so
 every grading run produces byte-identical output.
 """
 
+import os
+import tempfile
 from pathlib import Path
 
 MESSAGE = (
@@ -17,7 +19,18 @@ MESSAGE = (
 def main() -> None:
     output = Path("/output/entry.txt")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(MESSAGE, encoding="utf-8")
+    # Atomic write: stage the sentence in a sibling temp file, then
+    # replace, so a crash mid-write can never leave a truncated entry.
+    fd, tmp_name = tempfile.mkstemp(
+        dir=output.parent, prefix=".entry-", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+            tmp.write(MESSAGE)
+        os.replace(tmp_name, output)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     print(MESSAGE)
 
 
